@@ -166,6 +166,13 @@ class CliExportRunner {
               filePath: filePath,
             );
             break;
+          case 'txt':
+            success = await exportService.exportToTxt(
+              session,
+              messages.reversed.toList(),
+              filePath: filePath,
+            );
+            break;
         }
 
         if (success) {
@@ -272,8 +279,9 @@ class CliExportRunner {
 
   void _printUsage() {
     stdout.writeln('EchoTrace 命令行导出 (仅 Windows)');
-    stdout.writeln('用法: echotrace.exe -e <导出目录> [--format json|html|excel] [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--all]');
-    stdout.writeln('示例: echotrace.exe -e C:\\\\Exports --format html --all');
+    stdout.writeln('用法: echotrace.exe -e <导出目录> [--format json|html|excel|txt] [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--all]');
+    stdout.writeln('示例: echotrace.exe -e C:\\Exports --format html --all');
+    stdout.writeln('示例: echotrace.exe -e C:\\Exports --format txt --all');
   }
 
   static String _sanitizeFileName(String input) {
@@ -285,7 +293,7 @@ class CliExportRunner {
   }
 
   static bool _isSupportedFormat(String format) {
-    return format == 'json' || format == 'html' || format == 'excel';
+    return format == 'json' || format == 'html' || format == 'excel' || format == 'txt';
   }
 
   static String _fileExtension(String format) {
@@ -294,6 +302,8 @@ class CliExportRunner {
         return '.html';
       case 'excel':
         return '.xlsx';
+      case 'txt':
+        return '.txt';
       case 'json':
       default:
         return '.json';

@@ -1375,6 +1375,99 @@ class ChatExportService {
     return '';
   }
 
+  /// 导出聊天记录为 TXT 格式
+  Future<bool> exportToTxt(
+    ChatSession session,
+    List<Message> messages, {
+    String? filePath,
+    ExportProgressCallback? onProgress,
+  }) async {
+    try {
+      // 获取联系人详细信息
+      final contactInfo = await _getContactInfo(session.username);
+
+      // 获取所有发送者的显示名称
+      final senderUsernameSet = messages
+          .where(
+            (m) => m.senderUsername != null && m.senderUsername!.isNotEmpty,
+          )
+          .map((m) => m.senderUsername!)
+          .toSet();
+
+      final rawAccountWxid = _databaseService.currentAccountWxid ?? '';
+      final trimmedAccountWxid = rawAccountWxid.trim();
+      if (trimmedAccountWxid.isNotEmpty) {
+        senderUsernameSet.add(trimmedAccountWxid);
+      }
+      final currentAccountWxid = _sanitizeUsername(rawAccountWxid);
+      if (currentAccountWxid.isNotEmpty) {
+        senderUsernameSet.add(currentAccountWxid);
+      }
+      final senderUsernames = senderUsernameSet.toList();
+
+      final senderDisplayNames = senderUsernames.isNotEmpty
+          ? await _databaseService.getDisplayNames(senderUsernames)
+          : <String, String>{};
+
+      // 获取当前账户的联系人信息（用于“我”发送的消息）
+      final currentAccountInfo = rawAccountWxid.isNotEmpty
+          ? await _getContactInfo(rawAccountWxid)
+          : <String, String>{};
+      final myDisplayName = await _buildMyDisplayName(
+        rawAccountWxid,
+        currentAccountInfo,
+      );
+
+      final buffer = StringBuffer();
+
+      // 遍历消息，按格式写入：发言时间,发言人,发言内容
+      for (int i = 0; i < messages.length; i++) {
+        final msg = messages[i];
+        // 确定发送者信息
+        String sender;
+
+        if (msg.isSend == 1) {
+          sender = '我';
+        } else if (session.isGroup && msg.senderUsername != null) {
+          sender = senderDisplayNames[msg.senderUsername] ?? '群成员';
+        } else {
+          sender = session.displayName ?? session.username;
+        }
+
+        buffer.writeln(
+          '${msg.formattedCreateTime},$sender,${msg.displayContent}',
+        );
+        if ((i + 1) % 200 == 0 || i == messages.length - 1) {
+          onProgress?.call(i + 1, messages.length);
+        }
+      }
+
+      if (filePath == null) {
+        final suggestedName =
+            '${session.displayName ?? session.username}_聊天记录_${DateTime.now().millisecondsSinceEpoch}.txt';
+        final outputFile = await FilePicker.platform.saveFile(
+          dialogTitle: '保存聊天记录',
+          fileName: suggestedName,
+        );
+        if (outputFile == null) return false;
+
+        filePath = outputFile;
+      }
+
+      final file = File(filePath);
+      // 确保父目录存在
+      final parentDir = file.parent;
+      if (!await parentDir.exists()) {
+        await parentDir.create(recursive: true);
+      }
+      await file.writeAsString(buffer.toString());
+      onProgress?.call(messages.length, messages.length);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   Future<bool> exportContactsToExcel({
     String? directoryPath,
     String? filePath,

@@ -251,6 +251,29 @@ class ChatExportBackgroundService {
               },
             );
             break;
+          case 'txt':
+            success = await exportService.exportToTxt(
+              session,
+              messages.reversed.toList(),
+              filePath: filePath,
+              onProgress: (count, total) {
+                displayExportedCount = totalMessagesProcessed + count;
+                sendPort.send({
+                  'type': messageProgress,
+                  'currentIndex': i,
+                  'totalSessions': sessions.length,
+                  'sessionName': session.displayName ?? session.username,
+                  'scannedCount': messages.length,
+                  'exportedCount': displayExportedCount,
+                  'totalMessagesProcessed': totalMessagesProcessed,
+                  'successCount': successCount,
+                  'failedCount': failedCount,
+                  'isScanning': false,
+                  'stage': '正在写入导出文件...',
+                });
+              },
+            );
+            break;
           case 'sql':
             success = await exportService.exportToPostgreSQL(
               session,
