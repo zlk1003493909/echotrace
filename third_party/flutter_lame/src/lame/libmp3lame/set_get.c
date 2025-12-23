@@ -2307,7 +2307,8 @@ calc_maximum_input_samples_for_buffer_size(lame_internal_flags const* gfc, size_
 {
     SessionConfig_t const *const cfg = &gfc->cfg;
     int const pcm_samples_per_frame = 576 * cfg->mode_gr;
-    int     frames_per_buffer = 0, input_samples_per_buffer = 0;
+    size_t  frames_per_buffer = 0;
+    int     input_samples_per_buffer = 0;
     int     kbps = 320;
 
     if (cfg->samplerate_out < 16000)
