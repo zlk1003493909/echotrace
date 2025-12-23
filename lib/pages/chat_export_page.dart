@@ -1254,6 +1254,12 @@ class _ChatExportPageState extends State<ChatExportPage>
                             indent: 16,
                             color: Colors.grey.shade100,
                           ),
+                          _buildFormatOption('txt', 'TXT', '纯文本格式，简单易用'),
+                          Divider(
+                            height: 1,
+                            indent: 16,
+                            color: Colors.grey.shade100,
+                          ),
                           _buildFormatOption(
                             'sql',
                             'PostgreSQL',
@@ -1439,7 +1445,7 @@ class _ExportProgressDialogState extends State<_ExportProgressDialog> {
           : widget.dateRange.start.millisecondsSinceEpoch ~/ 1000;
       final endTime = widget.useAllTime
           ? null
-          : widget.dateRange.end.millisecondsSinceEpoch ~/ 1000;
+          : (widget.dateRange.end.add(const Duration(days: 1)).millisecondsSinceEpoch ~/ 1000) - 1;
 
       // 提前获取所有会话，避免循环中重复调用
       final sessions = await dbService.getSessions();
@@ -1522,10 +1528,14 @@ class _ExportProgressDialogState extends State<_ExportProgressDialog> {
 
             allMessages.addAll(filteredBatch);
 
+            // 如果当前批次没有符合条件的消息，继续获取下一批
+            // 只有当最旧的消息也小于startTime时，才停止获取
             if (startTime != null && earliestInBatch < startTime) {
               hasMore = false;
             }
 
+            // 即使当前批次没有符合条件的消息，也要继续获取下一批
+            // 因为消息是按降序排列的，可能下一批中还有符合条件的消息
             if (batch.length < batchSize) {
               hasMore = false;
             }
@@ -1616,6 +1626,13 @@ class _ExportProgressDialogState extends State<_ExportProgressDialog> {
               allMessages,
               filePath: savePath,
               onProgress: onExportProgress,
+            );
+            break;
+          case 'txt':
+            result = await exportService.exportToTxt(
+              targetSession,
+              allMessages,
+              filePath: savePath,
             );
             break;
         }

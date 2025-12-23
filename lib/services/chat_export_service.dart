@@ -742,6 +742,111 @@ class ChatExportService {
     }
   }
 
+  /// 导出聊天记录为 TXT 格式
+  Future<bool> exportToTxt(
+    ChatSession session,
+    List<Message> messages, {
+    String? filePath,
+  }) async {
+    try {
+      // 获取联系人详细信息
+      final contactInfo = await _getContactInfo(session.username);
+      
+      // 获取所有发送者的显示名称
+      final senderUsernameSet = messages
+          .where(
+            (m) => m.senderUsername != null && m.senderUsername!.isNotEmpty,
+          )
+          .map((m) => m.senderUsername!)
+          .toSet();
+      
+      final rawAccountWxid = _databaseService.currentAccountWxid ?? '';
+      final trimmedAccountWxid = rawAccountWxid.trim();
+      if (trimmedAccountWxid.isNotEmpty) {
+        senderUsernameSet.add(trimmedAccountWxid);
+      }
+      final currentAccountWxid = _sanitizeUsername(rawAccountWxid);
+      if (currentAccountWxid.isNotEmpty) {
+        senderUsernameSet.add(currentAccountWxid);
+      }
+      final senderUsernames = senderUsernameSet.toList();
+      
+      final senderDisplayNames = senderUsernames.isNotEmpty
+          ? await _databaseService.getDisplayNames(senderUsernames)
+          : <String, String>{};
+      
+      // 获取当前账户的联系人信息（用于"我"发送的消息）
+      final currentAccountInfo = rawAccountWxid.isNotEmpty
+          ? await _getContactInfo(rawAccountWxid)
+          : <String, String>{};
+      final myDisplayName = await _buildMyDisplayName(
+        rawAccountWxid,
+        currentAccountInfo,
+      );
+      
+      final buffer = StringBuffer();
+      
+      // 添加会话信息头
+      buffer.writeln('=====================================');
+      buffer.writeln('会话信息');
+      buffer.writeln('=====================================');
+      buffer.writeln('微信ID: ${_sanitizeUsername(session.username)}');
+      buffer.writeln('昵称: ${contactInfo['nickname'] ?? ''}');
+      buffer.writeln('备注: ${_getRemarkOrAlias(contactInfo)}');
+      buffer.writeln('类型: ${session.typeDescription}');
+      buffer.writeln('消息条数: ${messages.length}');
+      buffer.writeln('导出时间: ${DateTime.now().toString().split('.')[0]}');
+      buffer.writeln('=====================================');
+      buffer.writeln();
+      buffer.writeln();
+      
+      // 添加消息记录
+      for (final msg in messages) {
+        // 确定发送者信息
+        String senderName;
+        
+        if (msg.isSend == 1) {
+          senderName = myDisplayName;
+        } else if (session.isGroup && msg.senderUsername != null) {
+          senderName = senderDisplayNames[msg.senderUsername] ?? '群成员';
+        } else {
+          senderName = session.displayName ?? session.username;
+        }
+        
+        // 格式化时间
+        final msgTime = DateTime.fromMillisecondsSinceEpoch(msg.createTime * 1000);
+        final timeStr = '${msgTime.year}-${msgTime.month.toString().padLeft(2, '0')}-${msgTime.day.toString().padLeft(2, '0')} ${msgTime.hour.toString().padLeft(2, '0')}:${msgTime.minute.toString().padLeft(2, '0')}:${msgTime.second.toString().padLeft(2, '0')}';
+        
+        // 添加消息内容
+        buffer.writeln('[$timeStr] $senderName:');
+        buffer.writeln('${msg.displayContent}');
+        buffer.writeln();
+      }
+      
+      if (filePath == null) {
+        final suggestedName = 
+            '${session.displayName ?? session.username}_聊天记录_${DateTime.now().millisecondsSinceEpoch}.txt';
+        final outputFile = await FilePicker.platform.saveFile(
+          dialogTitle: '保存聊天记录',
+          fileName: suggestedName,
+        );
+        if (outputFile == null) return false;
+        filePath = outputFile;
+      }
+      
+      final file = File(filePath);
+      // 确保父目录存在
+      final parentDir = file.parent;
+      if (!await parentDir.exists()) {
+        await parentDir.create(recursive: true);
+      }
+      await file.writeAsString(buffer.toString());
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   /// 生成 HTML 内容
   String _generateHtml(
     ChatSession session,
